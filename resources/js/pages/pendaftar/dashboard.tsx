@@ -5,9 +5,12 @@ export default function PendaftarDashboard() {
         <>
             <Head title="Dashboard Pendaftar" />
             <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
-                <h1 className="text-2xl font-semibold">Dashboard Calon Siswa</h1>
+                <h1 className="text-2xl font-semibold">
+                    Dashboard Calon Siswa
+                </h1>
                 <p className="text-muted-foreground">
-                    Checklist pendaftaran, upload berkas, kartu peserta QR, dan pantau timeline seleksi.
+                    Checklist pendaftaran, upload berkas, kartu peserta QR, dan
+                    pantau timeline seleksi.
                 </p>
             </div>
         </>
