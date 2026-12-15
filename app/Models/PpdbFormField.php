@@ -13,6 +13,7 @@ class PpdbFormField extends Model
         'name',
         'type',
         'options',
+        'validation',
         'placeholder',
         'is_required',
         'is_sensitive',
@@ -25,6 +26,7 @@ class PpdbFormField extends Model
         return [
             'step' => 'integer',
             'options' => 'array',
+            'validation' => 'array',
             'is_required' => 'boolean',
             'is_sensitive' => 'boolean',
             'sort_order' => 'integer',

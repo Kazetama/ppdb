@@ -1,11 +1,16 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
+    Building2,
+    ClipboardList,
     Database,
-    FileSpreadsheet,
     FolderGit2,
     Globe,
     LayoutGrid,
+    Megaphone,
+    QrCode,
+    Users,
+    Wallet,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
@@ -38,19 +43,62 @@ const adminNavItems: NavItem[] = [
         icon: LayoutGrid,
     },
     {
-        title: 'Master PPDB',
+        title: 'Pengaturan PPDB',
         href: '/admin/master',
         icon: Database,
     },
     {
-        title: 'Form Dinamis',
-        href: '/admin/form-builder',
-        icon: FileSpreadsheet,
+        title: 'Konten Web',
+        href: '/admin/facilities',
+        icon: Globe,
+        items: [
+            {
+                title: 'Fasilitas Kampus',
+                href: '/admin/facilities',
+                icon: Building2,
+            },
+            {
+                title: 'Biaya & Beasiswa',
+                href: '/admin/fee-plans',
+                icon: Wallet,
+            },
+        ],
     },
     {
-        title: 'CMS Web',
-        href: '/admin/cms',
-        icon: Globe,
+        title: 'Manajemen User',
+        href: '/admin/users',
+        icon: Users,
+    },
+    {
+        title: 'Pengumuman & Export',
+        href: '/admin/announcements',
+        icon: Megaphone,
+    },
+];
+
+const panitiaNavItems: NavItem[] = [
+    {
+        title: 'Dashboard Panitia',
+        href: '/panitia/dashboard',
+        icon: LayoutGrid,
+    },
+];
+
+const pendaftarNavItems: NavItem[] = [
+    {
+        title: 'Dashboard',
+        href: '/pendaftar/dashboard',
+        icon: LayoutGrid,
+    },
+    {
+        title: 'Formulir PPDB',
+        href: '/pendaftar/wizard',
+        icon: ClipboardList,
+    },
+    {
+        title: 'Kartu Peserta QR',
+        href: '/pendaftar/card',
+        icon: QrCode,
     },
 ];
 
@@ -70,7 +118,15 @@ const footerNavItems: NavItem[] = [
 export function AppSidebar() {
     const { auth } = usePage<{ auth: { roles?: string[] } }>().props;
     const isSuperAdmin = auth?.roles?.includes('super-admin') ?? false;
-    const mainNavItems = isSuperAdmin ? adminNavItems : defaultNavItems;
+    const isPanitia = auth?.roles?.includes('panitia') ?? false;
+    const isPendaftar = auth?.roles?.includes('pendaftar') ?? false;
+    const mainNavItems = isSuperAdmin
+        ? adminNavItems
+        : isPanitia
+          ? panitiaNavItems
+          : isPendaftar
+            ? pendaftarNavItems
+            : defaultNavItems;
 
     return (
         <Sidebar collapsible="icon" variant="inset">

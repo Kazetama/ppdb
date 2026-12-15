@@ -51,9 +51,7 @@ class User extends Authenticatable
     {
         return match (true) {
             $this->hasRole('super-admin') => 'admin.dashboard',
-            $this->hasRole('verifikator') => 'verifikator.dashboard',
-            $this->hasRole('pewawancara') => 'pewawancara.dashboard',
-            $this->hasRole('bendahara') => 'bendahara.dashboard',
+            $this->hasRole('panitia') => 'panitia.dashboard',
             $this->hasRole('pendaftar') => 'pendaftar.dashboard',
             default => 'home',
         };

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\PpdbDocumentRequirement;
+use App\Models\PpdbFormField;
 use App\Models\PpdbMajor;
 use App\Models\PpdbTrack;
 use App\Models\PpdbWave;
@@ -21,6 +22,7 @@ class MasterPpdbController extends Controller
             'tracks' => PpdbTrack::query()->orderBy('name')->get(),
             'majors' => PpdbMajor::query()->orderBy('name')->get(),
             'documents' => PpdbDocumentRequirement::query()->with('track:id,name')->orderBy('name')->get(),
+            'fields' => PpdbFormField::query()->orderBy('step')->orderBy('sort_order')->get(),
         ]);
     }
 

@@ -9,9 +9,7 @@ beforeEach(function () {
 
 dataset('roles_and_dashboards', [
     'super-admin' => ['super-admin', 'admin.dashboard'],
-    'verifikator' => ['verifikator', 'verifikator.dashboard'],
-    'pewawancara' => ['pewawancara', 'pewawancara.dashboard'],
-    'bendahara' => ['bendahara', 'bendahara.dashboard'],
+    'panitia' => ['panitia', 'panitia.dashboard'],
     'pendaftar' => ['pendaftar', 'pendaftar.dashboard'],
 ]);
 
@@ -46,9 +44,7 @@ test('users cannot access dashboards belonging to other roles', function (string
 
     $allRoutes = [
         'admin.dashboard',
-        'verifikator.dashboard',
-        'pewawancara.dashboard',
-        'bendahara.dashboard',
+        'panitia.dashboard',
         'pendaftar.dashboard',
     ];
 

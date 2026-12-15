@@ -2,6 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\PpdbMajor;
+use App\Models\PpdbRegistration;
+use App\Models\PpdbTrack;
+use App\Models\PpdbWave;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -15,7 +19,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(RoleSeeder::class);
+        $this->call([
+            RoleSeeder::class,
+            PpdbMasterSeeder::class,
+        ]);
 
         $users = [
             [
@@ -24,19 +31,9 @@ class DatabaseSeeder extends Seeder
                 'role' => 'super-admin',
             ],
             [
-                'name' => 'Panitia Verifikator',
-                'email' => 'verifikator@ppdb.test',
-                'role' => 'verifikator',
-            ],
-            [
-                'name' => 'Pewawancara',
-                'email' => 'pewawancara@ppdb.test',
-                'role' => 'pewawancara',
-            ],
-            [
-                'name' => 'Bendahara',
-                'email' => 'bendahara@ppdb.test',
-                'role' => 'bendahara',
+                'name' => 'Panitia PPDB',
+                'email' => 'panitia@ppdb.test',
+                'role' => 'panitia',
             ],
             [
                 'name' => 'Calon Siswa',
@@ -56,6 +53,43 @@ class DatabaseSeeder extends Seeder
             );
 
             $user->syncRoles([$data['role']]);
+        }
+
+        $wave = PpdbWave::query()->where('is_active', true)->first();
+        $tracks = PpdbTrack::query()->pluck('id', 'code');
+        $majors = PpdbMajor::query()->pluck('id', 'code');
+
+        $sampleApplicants = [
+            ['name' => 'Alya Putri', 'email' => 'alya@ppdb.test', 'track' => 'ZONASI', 'major' => 'IPA', 'status' => 'submitted', 'reg' => 'PPDB-2026-0001'],
+            ['name' => 'Budi Pratama', 'email' => 'budi@ppdb.test', 'track' => 'PRESTASI', 'major' => 'RPL', 'status' => 'verified', 'reg' => 'PPDB-2026-0002'],
+            ['name' => 'Citra Lestari', 'email' => 'citra@ppdb.test', 'track' => 'AFIRMASI', 'major' => 'IPS', 'status' => 'submitted', 'reg' => 'PPDB-2026-0003'],
+            ['name' => 'Dimas Saputra', 'email' => 'dimas@ppdb.test', 'track' => 'REGULER', 'major' => 'RPL', 'status' => 'draft', 'reg' => null],
+        ];
+
+        foreach ($sampleApplicants as $idx => $item) {
+            $applicant = User::query()->firstOrCreate(
+                ['email' => $item['email']],
+                [
+                    'name' => $item['name'],
+                    'password' => 'password',
+                    'email_verified_at' => now(),
+                ],
+            );
+            $applicant->syncRoles(['pendaftar']);
+
+            PpdbRegistration::query()->firstOrCreate(
+                ['user_id' => $applicant->id],
+                [
+                    'ppdb_wave_id' => $wave?->id,
+                    'ppdb_track_id' => $tracks[$item['track']] ?? null,
+                    'ppdb_major_id' => $majors[$item['major']] ?? null,
+                    'registration_number' => $item['reg'],
+                    'status' => $item['status'],
+                    'current_step' => $item['status'] === 'draft' ? 2 : 5,
+                    'answers' => ['nama_lengkap' => $item['name']],
+                    'submitted_at' => $item['reg'] ? now()->subHours($idx + 1) : null,
+                ],
+            );
         }
     }
 }
