@@ -56,6 +56,9 @@ class AnnouncementExportController extends Controller
 
         return response()->streamDownload(function () use ($registrations) {
             $handle = fopen('php://output', 'w');
+            if ($handle === false) {
+                return;
+            }
             // UTF-8 BOM for Excel compatibility
             fwrite($handle, "\xEF\xBB\xBF");
             fputcsv($handle, ['No Pendaftaran', 'Nama', 'Email', 'Gelombang', 'Jalur', 'Jurusan', 'Status', 'Tanggal Submit']);

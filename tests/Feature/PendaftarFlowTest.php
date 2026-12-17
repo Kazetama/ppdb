@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CmsSetting;
 use App\Models\PpdbDocumentRequirement;
 use App\Models\PpdbFormField;
 use App\Models\PpdbRegistration;
@@ -138,4 +139,75 @@ test('pendaftar can auto-save sensitive fields encrypted, upload document, and s
     $registration->refresh();
     expect($registration->status)->toBe('submitted');
     expect($registration->registration_number)->toStartWith('PPDB-');
+});
+
+test('pendaftar revision re-upload restores submitted status, verified locks edits, and announcement gate protects result', function () {
+    Storage::fake('public');
+
+    $pendaftar = User::factory()->create();
+    $pendaftar->assignRole('pendaftar');
+
+    $docReq = PpdbDocumentRequirement::query()->create([
+        'name' => 'Kartu Keluarga',
+        'code' => 'KK',
+        'max_size_kb' => 2048,
+        'allowed_mimes' => 'pdf,jpg',
+    ]);
+
+    $registration = PpdbRegistration::query()->create([
+        'user_id' => $pendaftar->id,
+        'registration_number' => 'PPDB-2026-0777',
+        'status' => 'revision_required',
+        'current_step' => 5,
+        'answers' => [],
+        'submitted_at' => now(),
+    ]);
+
+    $registration->documents()->create([
+        'ppdb_document_requirement_id' => $docReq->id,
+        'file_path' => 'ppdb-documents/old.pdf',
+        'original_name' => 'old.pdf',
+        'status' => 'revision_required',
+        'revision_note' => 'Buram',
+    ]);
+
+    // Disallowed mime extension rejected
+    $this->actingAs($pendaftar)->post(route('pendaftar.wizard.upload'), [
+        'ppdb_document_requirement_id' => $docReq->id,
+        'file' => UploadedFile::fake()->create('script.txt', 10, 'text/plain'),
+    ])->assertSessionHasErrors('file');
+
+    // Re-uploading valid PDF clears revision_required and moves registration back to submitted
+    $this->actingAs($pendaftar)->post(route('pendaftar.wizard.upload'), [
+        'ppdb_document_requirement_id' => $docReq->id,
+        'file' => UploadedFile::fake()->create('kk-clear.pdf', 100, 'application/pdf'),
+    ])->assertRedirect();
+
+    expect($registration->fresh()->status)->toBe('submitted');
+
+    // Once verified, edits are locked
+    $registration->update(['status' => 'verified']);
+    $this->actingAs($pendaftar)->post(route('pendaftar.wizard.save'), [
+        'current_step' => 2,
+        'answers' => [],
+    ])->assertSessionHasErrors('status');
+
+    // Accepted status is masked as verified until admin publishes announcement
+    $registration->update(['status' => 'accepted']);
+    $this->actingAs($pendaftar)
+        ->get(route('pendaftar.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('announcementPublished', false)
+            ->where('registration.status', 'verified')
+        );
+
+    CmsSetting::setValue('announcement_published', '1', 'portal');
+    $this->actingAs($pendaftar)
+        ->get(route('pendaftar.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('announcementPublished', true)
+            ->where('registration.status', 'accepted')
+        );
 });

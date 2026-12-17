@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pendaftar;
 
 use App\Http\Controllers\Controller;
+use App\Models\CmsSetting;
 use App\Models\PpdbDocumentRequirement;
 use App\Models\PpdbFormField;
 use App\Models\PpdbMajor;
@@ -52,14 +53,25 @@ class RegistrationWizardController extends Controller
             }
         }
 
+        $announcementPublished = CmsSetting::query()
+            ->where('key', 'announcement_published')
+            ->value('value') === '1';
+
+        $effectiveStatus = $registration->status;
+        if (! $announcementPublished && in_array($effectiveStatus, ['accepted', 'rejected'], true)) {
+            $effectiveStatus = 'verified';
+        }
+
         return Inertia::render('pendaftar/wizard', [
             'registration' => [
                 'id' => $registration->id,
                 'ppdb_track_id' => $registration->ppdb_track_id,
                 'ppdb_major_id' => $registration->ppdb_major_id,
                 'registration_number' => $registration->registration_number,
-                'status' => $registration->status,
+                'status' => $effectiveStatus,
+                'is_locked' => $this->isLocked($registration),
                 'current_step' => $registration->current_step,
+                'interview_notes' => $registration->interview_notes,
                 'answers' => $decryptedAnswers,
                 'documents' => $registration->documents->map(fn (PpdbRegistrationDocument $doc) => [
                     'id' => $doc->id,
@@ -91,6 +103,12 @@ class RegistrationWizardController extends Controller
             ->with('documents')
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
+
+        if ($this->isLocked($registration)) {
+            return back()->withErrors([
+                'status' => 'Formulir sudah terkunci karena pendaftaran telah diverifikasi.',
+            ]);
+        }
 
         $activeFields = PpdbFormField::query()->where('is_active', true)->get();
         $sensitiveFields = $activeFields->where('is_sensitive', true)->pluck('label', 'name');
@@ -179,14 +197,46 @@ class RegistrationWizardController extends Controller
 
     public function uploadDocument(Request $request): RedirectResponse
     {
+        $request->validate([
+            'ppdb_document_requirement_id' => ['required', 'exists:ppdb_document_requirements,id'],
+        ]);
+
+        $requirement = PpdbDocumentRequirement::query()->findOrFail(
+            (int) $request->input('ppdb_document_requirement_id'),
+        );
+
+        $mimes = collect(explode(',', $requirement->allowed_mimes))
+            ->map(fn (string $ext): string => strtolower(trim($ext)))
+            ->filter()
+            ->implode(',');
+
+        $fileRules = ['required', 'file', 'max:'.$requirement->max_size_kb];
+        if ($mimes !== '') {
+            $fileRules[] = 'mimes:'.$mimes;
+        }
+
         $validated = $request->validate([
             'ppdb_document_requirement_id' => ['required', 'exists:ppdb_document_requirements,id'],
-            'file' => ['required', 'file', 'max:5120'],
+            'file' => $fileRules,
         ]);
 
         $registration = PpdbRegistration::query()
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
+
+        if ($this->isLocked($registration)) {
+            return back()->withErrors([
+                'documents' => 'Berkas tidak dapat diubah karena pendaftaran sudah diverifikasi.',
+            ]);
+        }
+
+        $existing = $registration->documents()
+            ->where('ppdb_document_requirement_id', $validated['ppdb_document_requirement_id'])
+            ->first();
+
+        if ($existing && Storage::disk('public')->exists($existing->file_path)) {
+            Storage::disk('public')->delete($existing->file_path);
+        }
 
         $file = $request->file('file');
         $path = $file->store("ppdb-documents/{$registration->id}", 'public');
@@ -200,6 +250,16 @@ class RegistrationWizardController extends Controller
                 'revision_note' => null,
             ],
         );
+
+        if ($registration->status === 'revision_required') {
+            $hasRemainingRevisions = $registration->documents()
+                ->where('status', 'revision_required')
+                ->exists();
+
+            if (! $hasRemainingRevisions) {
+                $registration->update(['status' => 'submitted']);
+            }
+        }
 
         return back()->with('status', 'Berkas berhasil diunggah.');
     }
@@ -219,6 +279,10 @@ class RegistrationWizardController extends Controller
             ->with('documents')
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
+
+        if ($this->isLocked($registration)) {
+            return to_route('pendaftar.card');
+        }
 
         $activeFields = PpdbFormField::query()->where('is_active', true)->get();
         $stepErrors = $this->validateCompletedStepsUpTo(
@@ -353,5 +417,10 @@ class RegistrationWizardController extends Controller
         }
 
         return null;
+    }
+
+    private function isLocked(PpdbRegistration $registration): bool
+    {
+        return in_array($registration->status, ['verified', 'accepted', 'rejected'], true);
     }
 }

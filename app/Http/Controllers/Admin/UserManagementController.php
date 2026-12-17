@@ -19,11 +19,11 @@ class UserManagementController extends Controller
             ->with('roles:id,name')
             ->latest()
             ->get(['id', 'name', 'email', 'created_at'])
-            ->map(fn (User $user) => [
+            ->map(fn (User $user): array => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->roles->first()?->name ?? 'pendaftar',
+                'role' => $user->getRoleNames()->first() ?? 'pendaftar',
             ]);
 
         return Inertia::render('admin/users', [

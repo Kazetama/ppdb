@@ -78,9 +78,14 @@ const adminNavItems: NavItem[] = [
 
 const panitiaNavItems: NavItem[] = [
     {
-        title: 'Dashboard Panitia',
+        title: 'Antrean Verifikasi',
         href: '/panitia/dashboard',
         icon: LayoutGrid,
+    },
+    {
+        title: 'Smart QR Scanner',
+        href: '/panitia/scanner',
+        icon: QrCode,
     },
 ];
 

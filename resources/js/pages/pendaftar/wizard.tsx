@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowLeft,
@@ -10,6 +10,7 @@ import {
     FileText,
     GitBranch,
     Lock,
+    QrCode,
     Send,
     Sparkles,
     Upload,
@@ -17,7 +18,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -79,7 +80,9 @@ interface Registration {
     ppdb_track_id: number | null;
     ppdb_major_id: number | null;
     status: string;
+    is_locked?: boolean;
     current_step: number;
+    interview_notes?: string | null;
     answers: Record<string, string>;
     documents: UploadedDoc[];
 }
@@ -171,7 +174,27 @@ export default function PendaftarWizard({
     documentRequirements: DocReq[];
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [step, setStep] = useState<number>(registration.current_step || 1);
+    const isLocked = Boolean(registration.is_locked);
+    const revisionDocs = registration.documents.filter(
+        (d) => d.status === 'revision_required',
+    );
+    const [step, setStep] = useState<number>(() => {
+        if (typeof window !== 'undefined') {
+            const param = Number(
+                new URLSearchParams(window.location.search).get('step'),
+            );
+            if (param >= 1 && param <= 5) {
+                return param;
+            }
+        }
+        if (
+            registration.status === 'revision_required' &&
+            revisionDocs.length > 0
+        ) {
+            return 4;
+        }
+        return registration.current_step || 1;
+    });
     const [direction, setDirection] = useState<'next' | 'prev'>('next');
     const [answers, setAnswers] = useState<Record<string, string>>(
         registration.answers ?? {},
@@ -295,6 +318,11 @@ export default function PendaftarWizard({
     };
 
     const saveProgress = (nextStep: number) => {
+        if (isLocked) {
+            goToStep(nextStep);
+            return;
+        }
+
         if (nextStep > step) {
             const err = validateStep(step);
             if (err) {
@@ -468,7 +496,55 @@ export default function PendaftarWizard({
                     </CardHeader>
 
                     <CardContent className="p-6 lg:p-8">
+                        {isLocked && (
+                            <Alert className="mb-6 border-blue-200 bg-blue-50/80 text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-100">
+                                <Lock className="size-4 text-blue-600" />
+                                <AlertTitle className="font-semibold">
+                                    Formulir Terkunci (Mode Baca Saja)
+                                </AlertTitle>
+                                <AlertDescription>
+                                    Pendaftaran Anda sudah diverifikasi oleh
+                                    panitia sehingga data tidak dapat diubah
+                                    lagi.
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
+                        {!isLocked &&
+                            (registration.status === 'revision_required' ||
+                                revisionDocs.length > 0) && (
+                                <Alert variant="destructive" className="mb-6">
+                                    <AlertCircle className="size-4" />
+                                    <AlertTitle className="font-semibold">
+                                        Perlu Revisi dari Panitia
+                                    </AlertTitle>
+                                    <AlertDescription className="mt-1 space-y-1 text-xs">
+                                        {revisionDocs.map((doc) => (
+                                            <p key={doc.id}>
+                                                •{' '}
+                                                <strong>
+                                                    {doc.original_name}
+                                                </strong>
+                                                :{' '}
+                                                {doc.revision_note ??
+                                                    'Mohon unggah ulang berkas yang jelas.'}
+                                            </p>
+                                        ))}
+                                        {registration.interview_notes && (
+                                            <p>
+                                                <strong>
+                                                    Catatan Panitia:
+                                                </strong>{' '}
+                                                {registration.interview_notes}
+                                            </p>
+                                        )}
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+
                         {(stepError ||
+                            errors?.status ||
+                            errors?.file ||
                             errors?.documents ||
                             errors?.ppdb_track_id ||
                             errors?.ppdb_major_id) && (
@@ -476,6 +552,8 @@ export default function PendaftarWizard({
                                 <AlertCircle className="size-4" />
                                 <AlertDescription>
                                     {stepError ??
+                                        errors?.status ??
+                                        errors?.file ??
                                         errors?.documents ??
                                         errors?.ppdb_track_id ??
                                         errors?.ppdb_major_id}
@@ -558,6 +636,7 @@ export default function PendaftarWizard({
                                                         <textarea
                                                             id={field.name}
                                                             rows={3}
+                                                            disabled={isLocked}
                                                             placeholder={
                                                                 field.placeholder ??
                                                                 ''
@@ -576,6 +655,7 @@ export default function PendaftarWizard({
                                                     ) : (
                                                         <Input
                                                             id={field.name}
+                                                            disabled={isLocked}
                                                             type={
                                                                 field.type ===
                                                                 'date'
@@ -656,6 +736,7 @@ export default function PendaftarWizard({
                                                     <button
                                                         key={t.id}
                                                         type="button"
+                                                        disabled={isLocked}
                                                         onClick={() =>
                                                             setTrackId(t.id)
                                                         }
@@ -710,6 +791,7 @@ export default function PendaftarWizard({
                                                     <button
                                                         key={m.id}
                                                         type="button"
+                                                        disabled={isLocked}
                                                         onClick={() =>
                                                             setMajorId(m.id)
                                                         }
@@ -760,9 +842,12 @@ export default function PendaftarWizard({
                                             <div
                                                 key={req.id}
                                                 className={`flex flex-col justify-between gap-4 rounded-2xl border p-5 transition ${
-                                                    uploaded
-                                                        ? 'border-emerald-500/40 bg-emerald-500/5'
-                                                        : 'bg-card hover:border-foreground/20'
+                                                    uploaded?.status ===
+                                                    'revision_required'
+                                                        ? 'border-rose-400 bg-rose-50/70 dark:bg-rose-500/10'
+                                                        : uploaded
+                                                          ? 'border-emerald-500/40 bg-emerald-500/5'
+                                                          : 'bg-card hover:border-foreground/20'
                                                 }`}
                                             >
                                                 <div className="space-y-1.5">
@@ -773,10 +858,18 @@ export default function PendaftarWizard({
                                                                 {req.name}
                                                             </span>
                                                         </div>
-                                                        {uploaded ? (
+                                                        {uploaded?.status ===
+                                                        'revision_required' ? (
+                                                            <Badge variant="destructive">
+                                                                Perlu Revisi
+                                                            </Badge>
+                                                        ) : uploaded ? (
                                                             <Badge className="gap-1 bg-emerald-600 text-white">
                                                                 <CheckCircle2 className="size-3" />
-                                                                Terunggah
+                                                                {uploaded.status ===
+                                                                'valid'
+                                                                    ? 'Valid'
+                                                                    : 'Terunggah'}
                                                             </Badge>
                                                         ) : (
                                                             <Badge variant="outline">
@@ -837,28 +930,30 @@ export default function PendaftarWizard({
                                                         </Button>
                                                     )}
 
-                                                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-3 py-1.5 text-xs font-medium shadow-xs transition hover:bg-muted">
-                                                        <Upload className="size-3.5" />
-                                                        {isUploading
-                                                            ? 'Mengunggah...'
-                                                            : uploaded
-                                                              ? 'Ganti File'
-                                                              : 'Pilih & Upload File'}
-                                                        <input
-                                                            type="file"
-                                                            className="hidden"
-                                                            disabled={
-                                                                isUploading
-                                                            }
-                                                            onChange={(e) =>
-                                                                handleFileUpload(
-                                                                    req.id,
-                                                                    e.target
-                                                                        .files?.[0],
-                                                                )
-                                                            }
-                                                        />
-                                                    </label>
+                                                    {!isLocked && (
+                                                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-3 py-1.5 text-xs font-medium shadow-xs transition hover:bg-muted">
+                                                            <Upload className="size-3.5" />
+                                                            {isUploading
+                                                                ? 'Mengunggah...'
+                                                                : uploaded
+                                                                  ? 'Ganti File'
+                                                                  : 'Pilih & Upload File'}
+                                                            <input
+                                                                type="file"
+                                                                className="hidden"
+                                                                disabled={
+                                                                    isUploading
+                                                                }
+                                                                onChange={(e) =>
+                                                                    handleFileUpload(
+                                                                        req.id,
+                                                                        e.target
+                                                                            .files?.[0],
+                                                                    )
+                                                                }
+                                                            />
+                                                        </label>
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -953,28 +1048,42 @@ export default function PendaftarWizard({
                                     <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5 lg:col-span-4">
                                         <div className="space-y-2">
                                             <h3 className="font-semibold">
-                                                Konfirmasi Pengiriman
+                                                {isLocked
+                                                    ? 'Pendaftaran Terverifikasi'
+                                                    : 'Konfirmasi Pengiriman'}
                                             </h3>
                                             <p className="text-xs leading-relaxed text-muted-foreground">
-                                                Pastikan seluruh biodata dan
-                                                berkas unggahan sudah sesuai.
-                                                Setelah dikirim, Kartu Peserta
-                                                QR akan langsung diterbitkan.
+                                                {isLocked
+                                                    ? 'Data Anda telah diverifikasi oleh panitia. Tunjukkan Kartu Peserta QR saat tes atau daftar ulang.'
+                                                    : 'Pastikan seluruh biodata dan berkas unggahan sudah sesuai. Setelah dikirim, Kartu Peserta QR akan langsung diterbitkan.'}
                                             </p>
                                         </div>
-                                        <Button
-                                            type="button"
-                                            size="lg"
-                                            className="mt-4 w-full bg-emerald-600 text-white hover:bg-emerald-700"
-                                            onClick={() =>
-                                                router.post(
-                                                    '/pendaftar/wizard/submit',
-                                                )
-                                            }
-                                        >
-                                            <Send className="mr-2 size-4" />
-                                            Kirim Pendaftaran
-                                        </Button>
+                                        {isLocked ? (
+                                            <Button
+                                                size="lg"
+                                                className="mt-4 w-full bg-blue-600 text-white hover:bg-blue-700"
+                                                asChild
+                                            >
+                                                <Link href="/pendaftar/card">
+                                                    <QrCode className="mr-2 size-4" />
+                                                    Buka Kartu Peserta QR
+                                                </Link>
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                type="button"
+                                                size="lg"
+                                                className="mt-4 w-full bg-emerald-600 text-white hover:bg-emerald-700"
+                                                onClick={() =>
+                                                    router.post(
+                                                        '/pendaftar/wizard/submit',
+                                                    )
+                                                }
+                                            >
+                                                <Send className="mr-2 size-4" />
+                                                Kirim Pendaftaran
+                                            </Button>
+                                        )}
                                     </div>
                                 </div>
                             )}
